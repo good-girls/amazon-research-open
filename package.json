@@ -1,0 +1,49 @@
+{
+  "name": "amazon-research-open",
+  "version": "0.2.0",
+  "description": "Key-free Amazon research MCP, CLI and authenticated WebUI with cross-platform deployment",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "bin": {
+    "amazon-research-open": "./src/cli.js"
+  },
+  "files": [
+    "src/",
+    "browser/",
+    "skills/",
+    "examples/",
+    "docs/",
+    "test/",
+    "mcp.example.json",
+    "README.md",
+    "LICENSE",
+    "web/",
+    "scripts/",
+    "Dockerfile",
+    "compose.yaml",
+    ".dockerignore",
+    ".env.example"
+  ],
+  "scripts": {
+    "start": "node src/server.js",
+    "cli": "node src/cli.js",
+    "test": "node --test",
+    "demo": "node src/cli.js demo",
+    "check": "node --check src/server.js && node --check src/cli.js && node --check src/web-server.js && node --check web/app.js",
+    "web": "node src/web-server.js",
+    "web:init": "node src/web-server.js --init",
+    "build:windows": "node scripts/build-windows.mjs",
+    "build:release": "node scripts/build-release.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "cheerio": "1.2.0",
+    "csv-parse": "7.0.3",
+    "robots-parser": "3.0.1",
+    "zod": "4.6.7"
+  }
+}

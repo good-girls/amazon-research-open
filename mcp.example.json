@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "amazon-research-open": {
+      "command": "node",
+      "args": ["/ABSOLUTE/PATH/amazon-research-open/src/server.js"],
+      "env": {
+        "AMAZON_RESEARCH_DATA_DIR": "/ABSOLUTE/PATH/amazon-research-open/.data",
+        "AMAZON_RESEARCH_REPORT_DIR": "/ABSOLUTE/PATH/amazon-research-open/reports",
+        "AMAZON_RESEARCH_IMPORT_DIR": "/ABSOLUTE/PATH/amazon-research-open"
+      }
+    }
+  }
+}

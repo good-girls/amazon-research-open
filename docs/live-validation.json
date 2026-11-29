@@ -1,0 +1,51 @@
+{
+  "checkedAt": "2026-11-28T17:35:32.078Z",
+  "site": "US",
+  "apiKeyUsed": false,
+  "detail": {
+    "status": "ok",
+    "from": "live",
+    "asin": "B0C4JTPPYY",
+    "title": "LED Desk Lamp with Clamp, 17\" Stepless Dimming Light, Black",
+    "price": 24.42,
+    "currency": "SGD",
+    "rating": 4.5,
+    "reviewCount": 8568,
+    "bulletCount": 5,
+    "observedAt": "2026-11-28T17:35:35.980Z",
+    "source": {
+      "kind": "public_page",
+      "url": "https://www.amazon.com/dp/B0C4JTPPYY",
+      "observedAt": "2026-11-28T17:35:35.980Z"
+    },
+    "error": null
+  },
+  "research": {
+    "status": "partial",
+    "directory": "/data/dsh/home/amazon-research-open/reports/live-validation/US-desk-lamp-2026-11-28T17-35-41-250Z-8feba7",
+    "files": [
+      "/data/dsh/home/amazon-research-open/reports/live-validation/US-desk-lamp-2026-11-28T17-35-41-250Z-8feba7/report.md",
+      "/data/dsh/home/amazon-research-open/reports/live-validation/US-desk-lamp-2026-11-28T17-35-41-250Z-8feba7/dashboard.html",
+      "/data/dsh/home/amazon-research-open/reports/live-validation/US-desk-lamp-2026-11-28T17-35-41-250Z-8feba7/data.json",
+      "/data/dsh/home/amazon-research-open/reports/live-validation/US-desk-lamp-2026-11-28T17-35-41-250Z-8feba7/products.csv",
+      "/data/dsh/home/amazon-research-open/reports/live-validation/US-desk-lamp-2026-11-28T17-35-41-250Z-8feba7/keywords.csv"
+    ],
+    "summary": {
+      "products": 12,
+      "reviews": 0,
+      "keywords": 30
+    },
+    "warnings": [
+      {
+        "code": "ROBOTS_DISALLOWED",
+        "message": "The site disallows automatic access to this path.",
+        "details": {
+          "url": "https://completion.amazon.com/api/2017/suggestions?limit=11&prefix=desk+lamp&suggestion-type=KEYWORD&mid=ATVPDKIKX0DER&alias=aps",
+          "nextAction": "Import a public page you are permitted to view using browser/capture.js, or import your own CSV/JSON."
+        },
+        "observation": "This is a collection failure, not evidence that the product or market does not exist."
+      }
+    ]
+  },
+  "reportRenderedWithVersion": "0.1.0"
+}

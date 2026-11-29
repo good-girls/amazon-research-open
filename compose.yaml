@@ -1,0 +1,30 @@
+name: amazon-research-open
+services:
+  web:
+    build:
+      context: .
+    image: amazon-research-open:local
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 30s
+    ports:
+      - "${AMAZON_RESEARCH_BIND_ADDRESS:-0.0.0.0}:${AMAZON_RESEARCH_WEB_PORT:-8787}:8787"
+    environment:
+      HOST: 0.0.0.0
+      PORT: "8787"
+      AMAZON_RESEARCH_WEB_PASSWORD: "${AMAZON_RESEARCH_WEB_PASSWORD:-}"
+      AMAZON_RESEARCH_DATA_DIR: /app/data
+      AMAZON_RESEARCH_REPORT_DIR: /app/reports
+      AMAZON_RESEARCH_IMPORT_DIR: /app/incoming
+    volumes:
+      - research-data:/app/data
+      - research-reports:/app/reports
+      - research-incoming:/app/incoming
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+volumes:
+  research-data:
+  research-reports:
+  research-incoming:

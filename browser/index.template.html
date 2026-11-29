@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Amazon Research Open · 本地浏览器采集</title>
+  <style>
+    :root{font-family:system-ui,sans-serif;color:#173042;background:#f5f7fa;line-height:1.65}body{max-width:850px;margin:40px auto;padding:0 22px}main{background:#fff;border:1px solid #d8e0e7;border-radius:12px;padding:30px}h1{font-size:1.7rem;line-height:1.3}h2{font-size:1.15rem;margin-top:28px}a{color:#075a91}code{background:#eef3f7;padding:2px 5px;border-radius:3px;overflow-wrap:anywhere}.bookmarklet{display:inline-block;background:#075a91;color:#fff;padding:10px 18px;border-radius:7px;text-decoration:none;font-weight:650}.note{border-left:4px solid #b7791f;padding-left:16px;color:#5c461e}li{margin:8px 0}footer{font-size:.9rem;color:#566b7c;margin-top:24px}
+  </style>
+</head>
+<body><main>
+  <h1>Amazon 公开页面 → 本地 JSON</h1>
+  <p>在你自己正常打开的 Amazon 商品、搜索、榜单或公开评论页面，主动导出当前已经显示的内容。无需 Sorftime Key、本地 Web 服务、上传数据或浏览器扩展。</p>
+  <p><a class="bookmarklet" id="capture-bookmarklet" draggable="true" href="{{BOOKMARKLET}}">采集当前 Amazon 公开页</a></p>
+  <p>将上方按钮拖到浏览器书签栏；在受支持的 Amazon 页面点击书签。也可直接阅读并下载 <a href="capture.js" download>capture.js</a>，检查内容后，在对应 Amazon 标签页的开发者工具 Console 中主动粘贴执行。不要运行不了解的控制台代码。</p>
+  <h2>操作步骤</h2>
+  <ol>
+    <li>自行在 Amazon 官方 HTTPS 网站打开商品详情、搜索结果、商品榜单或公开评论页。</li>
+    <li>只在正常获准访问页面时使用；需要登录、人机验证或出现拒绝访问时，采集立即停止。脚本不会绕过限制。</li>
+    <li>按需要自行展开公开内容或滚动页面；脚本不会请求新页面、翻页、点击展开或滚动。只采集已加载且未隐藏的 DOM；不是整站数据或完整评论库。</li>
+    <li>点击书签或主动执行脚本。浏览器会下载 <code>amazon-站点-时间.json</code>。浏览器可能要求允许此次下载。</li>
+    <li>保留文件用于本地研究或通过项目的导入功能导入。没有上传步骤。</li>
+  </ol>
+  <h2>数据与边界</h2>
+  <p>统一格式为 <code>{schemaVersion:1, kind:"capture", site, observedAt, url, products:[], reviews:[], keywords:[]}</code>。搜索页会额外导出当前可见的相关搜索或联想词；关键词的 <code>origin="browser_visible"</code>，<code>searchVolume</code> 与 <code>cpc</code> 均为 <code>null</code>。记录仅包含商品研究字段、公开评论正文或上述可见关键词，来源标记为 <code>source.kind="browser_capture"</code>。缺失值保留 <code>null</code> 或空数组；“过去一个月购买”等提示保留原文，不转换为销量。不会读取隐藏 JSON-LD、cookies、存储、令牌、评论人档案或个人订单；URL 排除会话、跟踪及其他未允许的参数。</p>
+  <p>未隐藏的页面内容可能位于当前屏幕之外；只有已经加载、公开显示的节点可被读取。页面关闭、布局变化或浏览器限制可能导致字段缺失；空数组表示本次没有可识别记录。请核对原页面与采集时间。</p>
+  <p class="note">某些浏览器或网站策略会阻止长书签脚本。遇到这种情况，可阅读并使用 <code>capture.js</code> 的控制台方式；不要降低浏览器安全设置或尝试绕过网站验证。</p>
+  <h2>维护与重建</h2>
+  <p><code>capture.js</code> 是从同目录的共享解析核心与浏览器入口生成的独立 IIFE；本页面的书签代码从该文件内容派生。修改源文件后运行 <code>node browser/build.mjs</code>，检查生成结果可运行 <code>node browser/build.mjs --check</code>。本页面直接从本地文件打开即可使用。</p>
+  <footer>研究用途；Amazon 页面结构可能变化。合成测试不是对所有实时站点页面的兼容性保证。</footer>
+</main></body></html>
