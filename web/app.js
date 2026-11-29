@@ -1,9 +1,11 @@
 import { SITES, TOOLS, ACTIVE_STATUSES, POLL_INTERVAL, CATEGORY_LABELS, getTool, buildToolArgs, validateImportFile, numberLabel, percentLabel, moneyLabel, timeLabel, sizeLabel, statusLabel, isSynthetic, safeReportUrl, safeExternalUrl, createApiClient } from './ui.js';
+import { createAsinDashboard } from './asin.js';
 
 const $ = (id) => document.getElementById(id);
-const VIEWS = { overview: '总览', research: '研究工作台', imports: '数据导入', jobs: '任务中心', reports: '报告资料库' };
+const VIEWS = { overview: '总览', asin: 'ASIN 分析', research: '研究工作台', imports: '数据导入', jobs: '任务中心', reports: '报告资料库' };
 const state = { authenticated: false, csrfToken: '', capabilities: null, jobs: [], reports: [], details: new Map(), detailRequests: new Map(), selectedJobId: null, renderedJob: null, view: 'overview', file: null, pollTimer: null, refreshing: false, polling: false, formValues: new Map(), sessionGeneration: 0 };
 const request = createApiClient({ getCsrfToken: () => state.csrfToken, onUnauthorized: () => endSession('会话已过期，请重新登录。') });
+const asinDashboard = createAsinDashboard({ request, getSession: () => ({ authenticated: state.authenticated, generation: state.sessionGeneration }), notify: toast, onJob: async (job) => { state.jobs = sortJobs([job, ...state.jobs.filter((item) => item.id !== job.id)]); if (Object.hasOwn(job, 'result')) state.details.set(job.id, job); renderJobs(); schedulePoll(); } });
 
 function el(tag, className = '', text) {
   const node = document.createElement(tag);
@@ -45,6 +47,7 @@ function connection(ok, message = '') {
   $('job-poll-status').textContent = ok ? '约每 1.5 秒同步' : '连接待恢复 · 自动重试';
 }
 function closeNavigation() { $('app-shell').classList.remove('nav-open'); $('nav-scrim').hidden = true; $('mobile-nav-toggle').setAttribute('aria-expanded', 'false'); }
+function routeFromHash(hash = location.hash) { const value = String(hash || '').slice(1); return value.startsWith('asin?') ? 'asin' : value.split('?')[0] || 'overview'; }
 function showView(name, focus = false) {
   if (!Object.hasOwn(VIEWS, name)) name = 'overview';
   state.view = name;
@@ -343,6 +346,7 @@ async function refreshJobs(followUp = true) {
     if (state.selectedJobId && !state.jobs.some((job) => job.id === state.selectedJobId)) { state.details.delete(state.selectedJobId); state.selectedJobId = null; }
     renderJobs(); if (state.view === 'jobs') { renderJobDetail(); if (state.selectedJobId) await loadJobDetail(state.selectedJobId); }
     if (followUp && state.jobs.some((job) => !ACTIVE_STATUSES.has(job.status) && previous.get(job.id) !== job.status)) await Promise.all([loadCapabilities(), loadReports()]);
+    await asinDashboard.jobsUpdated(state.jobs);
     connection(true);
   } finally { state.polling = false; }
 }
@@ -350,7 +354,7 @@ async function refreshWorkspace() {
   if (state.refreshing || !state.authenticated) return;
   state.refreshing = true; $('refresh-button').classList.add('spinning'); $('refresh-button').disabled = true;
   try {
-    const results = await Promise.allSettled([loadCapabilities(), refreshJobs(false), loadReports()]);
+    const results = await Promise.allSettled([loadCapabilities(), refreshJobs(false), loadReports(), ...(state.view === 'asin' ? [asinDashboard.refresh()] : [])]);
     const failure = results.find((result) => result.status === 'rejected');
     if (failure) throw failure.reason;
     if (state.authenticated) connection(true);
@@ -370,11 +374,12 @@ async function activateSession(session) {
   state.authenticated = true; state.csrfToken = session.csrfToken; state.sessionGeneration += 1;
   $('login-screen').hidden = true; $('app-shell').hidden = false; $('login-password').value = ''; $('login-error').textContent = '';
   if (session.version) $('sidebar-version').textContent = `v${session.version}`;
-  showView(location.hash.slice(1) || 'overview'); await refreshWorkspace(); schedulePoll();
+  showView(routeFromHash()); await refreshWorkspace(); if (state.view === 'asin') await asinDashboard.open(); schedulePoll();
 }
 function endSession(message = '') {
   state.authenticated = false; state.csrfToken = ''; state.sessionGeneration += 1; window.clearTimeout(state.pollTimer);
   state.jobs = []; state.reports = []; state.details.clear(); state.detailRequests.clear(); state.selectedJobId = null; state.renderedJob = null; state.capabilities = null;
+  asinDashboard.reset();
   $('app-shell').hidden = true; $('login-screen').hidden = false; $('login-error').textContent = message;
   if ($('report-preview').open) closePreview(); closeNavigation(); clearImportFile(); renderJobs(); renderReports(); renderJobDetail();
   for (const id of ['stat-products', 'stat-reviews', 'stat-keywords']) $(id).textContent = '—';
@@ -399,8 +404,9 @@ function setImportFile(file) {
 }
 function clearImportFile() { state.file = null; $('import-file').value = ''; $('selected-file').hidden = true; $('import-submit').disabled = true; $('import-error').textContent = ''; }
 
+
 function bindEvents() {
-  window.addEventListener('hashchange', () => showView(location.hash.slice(1), true));
+  window.addEventListener('hashchange', () => { const name = routeFromHash(); showView(name, true); if (name === 'asin') void asinDashboard.open(); });
   document.querySelectorAll('[data-open-tool]').forEach((button) => button.addEventListener('click', () => openTool(button.dataset.openTool)));
   $('mobile-nav-toggle').addEventListener('click', () => { const open = $('app-shell').classList.toggle('nav-open'); $('nav-scrim').hidden = !open; $('mobile-nav-toggle').setAttribute('aria-expanded', String(open)); });
   $('nav-scrim').addEventListener('click', closeNavigation);
@@ -462,7 +468,7 @@ async function bootstrap() {
   for (const tool of TOOLS) { const option = el('option', '', tool.title); option.value = tool.name; $('tool-select').append(option); }
   document.querySelectorAll('[data-site-select]').forEach((select) => fillSiteSelect(select));
   $('quick-tools').replaceChildren(...TOOLS.filter((tool) => tool.card).map((tool) => { const button = el('button', 'tool-card'); button.type = 'button'; const image = el('span', 'tool-card-icon'); image.append(icon(tool.icon)); const copy = el('span', 'tool-card-copy'); copy.append(el('strong', '', tool.short), el('p', '', tool.card)); button.append(image, copy); button.addEventListener('click', () => openTool(tool.name)); return button; }));
-  renderToolForm('research_report'); bindEvents(); renderJobs(); renderReports();
+  renderToolForm('research_report'); bindEvents(); asinDashboard.bind(); renderJobs(); renderReports();
   const health = request('/api/health').then((data) => { $('login-connection').textContent = data.status === 'ok' ? `服务已连接${data.version ? ` · v${data.version}` : ''}` : '服务状态待确认'; }).catch((error) => { $('login-connection').textContent = error.message; });
   try { const session = await request('/api/session'); if (session.authenticated) await activateSession(session); }
   catch (error) { $('login-error').textContent = error.message; }

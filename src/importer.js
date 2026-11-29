@@ -10,14 +10,14 @@ const aliases = {
   asin: ['ASIN','Asin','商品ASIN'], title: ['Title','标题','产品标题','商品名称'], brand: ['Brand','品牌'],
   price: ['Price','价格','售价'], currency: ['Currency','币种'], rating: ['Rating','评分','星级'], reviewCount: ['Review Count','ReviewCount','review_count','评分数','评论数'],
   bsr: ['BSR','排名'], keyword: ['Keyword','关键词','Search Term','Customer Search Term','搜索词'], text: ['Text','review','Review','评论正文','评论内容'],
-  id: ['reviewId','Review ID','评论ID'], date: ['Date','日期'], searchVolume: ['Search Volume','search_volume','搜索量'], cpc: ['CPC'], observedAt: ['Observed At','observed_at','采集时间']
+  id: ['reviewId','Review ID','评论ID'], date: ['Date','日期'], searchVolume: ['Search Volume','search_volume','搜索量'], cpc: ['CPC'], observedAt: ['Observed At','observed_at','采集时间'], organicRank: ['Organic Rank','organic_rank','自然排名'], sponsoredRank: ['Sponsored Rank','sponsored_rank','广告排名']
 };
 function field(row, name) {
   if (row[name] !== undefined) return row[name];
   for (const key of aliases[name] || []) if (row[key] !== undefined) return row[key];
   return undefined;
 }
-function text(value, max = 10000) { return value === undefined || value === null ? null : String(value).trim().slice(0, max); }
+function text(value, max = 10000) { return value === undefined || value === null ? null : Array.from(String(value).trim()).slice(0, max).join(''); }
 function number(value, { integer = false, max = Infinity, min = 0, label = 'number' } = {}) {
   if (value === undefined || value === null || String(value).trim() === '') return null;
   // CSV numeric fields use an unambiguous dot decimal; locale HTML is handled by parsers.
@@ -29,10 +29,15 @@ function number(value, { integer = false, max = Infinity, min = 0, label = 'numb
 }
 function dateTime(value, fallback) {
   if (value === undefined || value === null || value === '') return fallback;
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(value) || !Number.isFinite(Date.parse(value)))
-    throw new ResearchError('INVALID_IMPORT', 'observedAt must be an ISO 8601 timestamp with timezone.');
-  if (Date.parse(value) > Date.now() + 5 * 60 * 1000) throw new ResearchError('FUTURE_OBSERVATION', 'observedAt is in the future. Use the actual collection time; future records cannot become current evidence.');
-  return new Date(value).toISOString();
+  const match = typeof value === 'string' && value.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/);
+  if (!match) throw new ResearchError('INVALID_IMPORT', 'observedAt must be an ISO 8601 timestamp with timezone.');
+  const [, year, month, day, hour, minute, second] = match.map(Number);
+  const monthDays = [31, year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  const timestamp = Date.parse(value);
+  if (month < 1 || month > 12 || day < 1 || day > monthDays[month - 1] || hour > 23 || minute > 59 || second > 59 || !Number.isFinite(timestamp))
+    throw new ResearchError('INVALID_IMPORT', 'observedAt is not a valid calendar timestamp.');
+  if (timestamp > Date.now() + 5 * 60 * 1000) throw new ResearchError('FUTURE_OBSERVATION', 'observedAt is in the future. Use the actual collection time; future records cannot become current evidence.');
+  return new Date(timestamp).toISOString();
 }
 function currencyCode(value) {
   if (value === undefined || value === null || value === '') return null;
@@ -98,7 +103,20 @@ export function normalizeRecords(document, options = {}) {
           verifiedPurchase:typeof raw.verifiedPurchase === 'boolean' ? raw.verifiedPurchase : null } });
       } else {
         const keyword = text(field(raw,'keyword'),300); if (!keyword) throw new ResearchError('INVALID_IMPORT', 'Each keyword needs nonempty keyword text.');
+        const suppliedAsin = field(raw,'asin') || options.asin || document.asin;
+        let metricSource = null;
+        if (raw.metricSource != null) {
+          if (typeof raw.metricSource !== 'object' || Array.isArray(raw.metricSource)) throw new ResearchError('INVALID_IMPORT', 'metricSource must be an evidence object.');
+          const metricTime = dateTime(raw.metricSource.observedAt, time);
+          metricSource = { kind:'import', label:text(raw.metricSource.label || label,300), url:safeUrl(raw.metricSource.url), observedAt:metricTime,
+            timeBasis:raw.metricSource.observedAt ? 'user_supplied_observation' : source.timeBasis,
+            suppliedKind:text(raw.metricSource.kind || 'file',60), inputFile:source.inputFile, row:i + 1 };
+        }
         records.push({ kind:'keyword', record:{ ...common, keyword, origin:'import',
+          ...(suppliedAsin ? { asin:normalizeAsin(suppliedAsin) } : {}),
+          organicRank:number(field(raw,'organicRank'),{integer:true,min:1,max:1000000,label:'organicRank'}),
+          sponsoredRank:number(field(raw,'sponsoredRank'),{integer:true,min:1,max:1000000,label:'sponsoredRank'}),
+          ...(metricSource ? {metricSource} : {}),
           searchVolume:number(field(raw,'searchVolume'),{integer:true,label:'searchVolume'}), cpc:number(field(raw,'cpc'),{label:'cpc'}),
           cpcCurrency:currencyCode(raw.cpcCurrency || field(raw,'currency') || document.cpcCurrency || document.currency),
           searchVolumePeriod:text(raw.searchVolumePeriod || document.searchVolumePeriod,100),

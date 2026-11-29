@@ -13,6 +13,7 @@ export class Store {
   constructor(filename = ':memory:') {
     if (filename !== ':memory:') mkdirSync(path.dirname(filename), { recursive: true, mode: 0o700 });
     this.db = new DatabaseSync(filename);
+    this.transactionNumber = 0;
     this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
       CREATE TABLE IF NOT EXISTS observations (
         id INTEGER PRIMARY KEY, kind TEXT NOT NULL, site TEXT NOT NULL, entity TEXT NOT NULL,
@@ -34,19 +35,28 @@ export class Store {
       const {observedAt:ignoredTime,...rest}=record;
       const {observedAt:ignoredSourceTime,...restSource}=record.source;
       identityRecord={...rest,source:restSource};
+      if (record.metricSource?.timeBasis==='import_time') {
+        const {observedAt:ignoredMetricTime,...metricSource}=record.metricSource;
+        identityRecord.metricSource=metricSource;
+      }
     }
     const digest = createHash('sha256').update(JSON.stringify(stable({ kind, record:identityRecord }))).digest('hex');
     const result = this.db.prepare('INSERT OR IGNORE INTO observations(kind,site,entity,observed_at,digest,payload) VALUES(?,?,?,?,?,?)')
       .run(kind, record.site, entity, record.observedAt, digest, payload);
     return Number(result.changes);
   }
+  transaction(run) {
+    const name = `store_${++this.transactionNumber}`;
+    this.db.exec(`SAVEPOINT ${name}`);
+    try { const result = run(); this.db.exec(`RELEASE ${name}`); return result; }
+    catch (error) { this.db.exec(`ROLLBACK TO ${name}`); this.db.exec(`RELEASE ${name}`); throw error; }
+  }
   addBatch(records) {
-    const counts = { product: 0, review: 0, keyword: 0, duplicates: 0 };
-    this.db.exec('BEGIN IMMEDIATE');
-    try {
+    return this.transaction(() => {
+      const counts = { product: 0, review: 0, keyword: 0, duplicates: 0 };
       for (const { kind, record } of records) { const added = this.add(kind, record); counts[kind] += added; counts.duplicates += 1 - added; }
-      this.db.exec('COMMIT'); return counts;
-    } catch (error) { this.db.exec('ROLLBACK'); throw error; }
+      return counts;
+    });
   }
   list(kind, { site, asin, asins, query, limit = 100, latest = true, sourceLabel } = {}) {
     const clauses = ['kind=?']; const params = [kind];

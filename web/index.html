@@ -51,6 +51,7 @@
       <div class="workspace-label"><span class="workspace-dot"></span>研究工作空间 <span>LOCAL</span></div>
       <nav class="nav-list" aria-label="工作台页面">
         <a class="nav-link active" href="#overview" data-view="overview" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg><span>工作台总览</span></a>
+        <a class="nav-link" href="#asin" data-view="asin"><svg class="icon" aria-hidden="true"><use href="#i-box"/></svg><span>ASIN 分析</span></a>
         <a class="nav-link" href="#research" data-view="research"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span>研究工作台</span></a>
         <a class="nav-link" href="#imports" data-view="imports"><svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg><span>数据导入</span></a>
         <a class="nav-link" href="#jobs" data-view="jobs"><svg class="icon" aria-hidden="true"><use href="#i-jobs"/></svg><span>任务中心</span><span id="nav-job-count" class="nav-count" hidden>0</span></a>
@@ -75,6 +76,66 @@
           <section class="section-block" aria-labelledby="tools-title"><div class="section-heading"><div><h2 id="tools-title">研究工具箱</h2><p>从单点验证，到完整研究流程</p></div><a class="text-link" href="#research">打开工作台 <span aria-hidden="true">↗</span></a></div><div id="quick-tools" class="tools-grid"></div></section>
           <section class="panel recent-panel" aria-labelledby="recent-title"><div class="panel-heading"><h2 id="recent-title">最近的研究任务</h2><a class="text-link" href="#jobs">全部任务 <span aria-hidden="true">→</span></a></div><div id="recent-jobs"></div></section>
           <div class="scope-note"><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg><p>本工具描述已观察的样本，不推算真实销量、营收或全市场份额。候选关键词不自带搜索量与 CPC；无证据的数据会标为暂不可用。</p></div>
+        </section>
+
+        <section id="view-asin" class="view" aria-labelledby="asin-title" hidden>
+          <div class="page-heading asin-heading"><div><p class="eyebrow">ASIN · LISTING EVIDENCE</p><h1 id="asin-title">ASIN 分析</h1><p>从一个商品出发，查看关键词证据、商品历史和观察覆盖。</p></div><button id="asin-copy-link" class="button button-secondary" type="button">复制本页链接</button></div>
+          <section class="panel asin-query-panel" aria-label="ASIN 分析条件">
+            <form id="asin-query-form" class="asin-query-form">
+              <div class="field asin-input-field"><label for="asin-input">ASIN</label><input id="asin-input" name="asin" maxlength="10" pattern="[A-Za-z0-9]{10}" placeholder="输入 10 位 ASIN" required autocomplete="off" autocapitalize="characters" spellcheck="false"></div>
+              <div class="field"><label for="asin-site">Amazon 站点</label><select id="asin-site" data-site-select></select></div>
+              <div class="field"><label for="asin-days">观察周期</label><select id="asin-days"><option value="30">最近 30 天</option><option value="90">最近 90 天</option><option value="all">全部历史</option></select></div>
+              <div class="field"><label for="asin-filter">关键词表筛选</label><input id="asin-filter" type="search" maxlength="200" placeholder="输入词表中的关键词"></div>
+              <button class="button button-primary" type="submit">查看分析 <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+            </form>
+            <p id="asin-error" class="form-error" role="alert"></p>
+          </section>
+          <div id="asin-dashboard" aria-live="polite" aria-busy="false">
+            <p id="asin-loading" class="asin-loading" role="status" hidden>正在读取本地 ASIN 证据…</p>
+            <div id="asin-empty" class="panel asin-empty"><span class="asin-empty-mark" aria-hidden="true">↗</span><h2>从一个 ASIN 开始</h2><p>输入 ASIN 与站点，将商品观察、关键词位置和历史放在同一张看板中。历史从首次采集或导入后开始，尚无证据时不推测趋势。</p><a class="text-link" href="#imports">导入已有证据 <span aria-hidden="true">→</span></a></div>
+            <div id="asin-results" hidden>
+              <section id="asin-product-card" class="panel asin-product-card" aria-labelledby="asin-product-title"></section>
+              <div class="asin-section-heading"><h2>证据覆盖</h2><p id="asin-generated-at" class="field-help"></p></div>
+              <section class="asin-metric-grid" aria-label="证据样本覆盖">
+                <article class="panel asin-metric"><span>观察词数</span><strong id="asin-k-count">暂不可用</strong><p>当前筛选与观察周期</p></article>
+                <article class="panel asin-metric"><span>自然出现词数</span><strong id="asin-k-organic">暂不可用</strong><p>已观察的自然位置</p></article>
+                <article class="panel asin-metric"><span>广告出现词数</span><strong id="asin-k-sponsored">暂不可用</strong><p>已观察的广告位置</p></article>
+                <article class="panel asin-metric"><span>关键词观察次数</span><strong id="asin-rank-count">暂不可用</strong><p>含导入与样本未发现</p></article>
+                <article class="panel asin-metric"><span>商品观察次数</span><strong id="asin-product-count">暂不可用</strong><p>已保留的商品快照</p></article>
+                <article class="panel asin-metric asin-unknown"><span>销量 / 流量占比</span><strong>暂不可用</strong><p>搜索量仅展示用户导入值</p></article>
+              </section>
+              <p id="asin-observation-range" class="asin-observation-range"></p>
+              <section class="panel asin-history-panel" aria-labelledby="asin-history-title">
+                <div class="panel-heading"><div><span class="section-kicker">OBSERVED HISTORY</span><h2 id="asin-history-title">商品历史</h2></div><p id="asin-history-note" class="field-help"></p></div>
+                <div class="asin-chart-grid">
+                  <section><h3>价格 <span class="field-help">按币种分别展示</span></h3><div id="asin-price-chart" class="asin-chart"></div></section>
+                  <section><h3>评分</h3><div id="asin-rating-chart" class="asin-chart"></div></section>
+                  <section><h3>评论数</h3><div id="asin-review-chart" class="asin-chart"></div></section>
+                  <section><h3>BSR <span class="field-help">数值越小越靠前</span></h3><div id="asin-bsr-chart" class="asin-chart"></div></section>
+                </div>
+                <p class="field-help">横轴按真实观察时间间距显示。空值断线，不插值、不补 0；单个有效点无法判断趋势。价格只在同币种内比较。</p>
+              </section>
+              <section class="panel asin-keyword-panel" aria-labelledby="asin-keyword-title"><div class="panel-heading"><div><span class="section-kicker">KEYWORD EVIDENCE</span><h2 id="asin-keyword-title">关键词证据</h2></div><button id="asin-export-csv" class="button button-secondary" type="button" disabled>导出当前词表 CSV</button></div><p id="asin-keyword-note" class="field-help"></p><div id="asin-keyword-table"></div></section>
+              <section id="asin-keyword-history" class="panel asin-keyword-history" aria-labelledby="asin-selected-keyword" hidden><div class="panel-heading"><div><span class="section-kicker">RANK OBSERVATIONS</span><h2 id="asin-selected-keyword">关键词历史</h2></div></div><p class="field-help">排名数字越小越靠前；仅本次样本未发现时保留断点。自然与广告位置分开查看，不能推断全站排名或流量占比。</p><div id="asin-rank-chart" class="asin-chart-grid"></div><div id="asin-rank-table"></div></section>
+              <div class="asin-evidence-grid">
+                <section class="panel" aria-labelledby="asin-listing-title"><span class="section-kicker">LISTING EVIDENCE</span><h2 id="asin-listing-title">Listing 字段检查</h2><p class="field-help">只检查可观察字段，不生成商品质量评分。</p><div id="asin-listing-audit"></div></section>
+                <section class="panel" aria-labelledby="asin-review-title"><span class="section-kicker">REVIEW SAMPLE</span><h2 id="asin-review-title">评论样本</h2><p id="asin-review-note" class="field-help"></p><div id="asin-review-themes"></div></section>
+              </div>
+              <section class="panel asin-monitor-panel" aria-labelledby="asin-monitor-title">
+                <div class="panel-heading"><div><span class="section-kicker">OPTIONAL MONITORING</span><h2 id="asin-monitor-title">定期监测与采集</h2></div><a class="text-link" href="#jobs">查看任务中心 <span aria-hidden="true">→</span></a></div>
+                <p class="field-help">只有服务运行时才会自动检查。监测默认不启用；显式勾选并保存后才会定时运行。历史从采集或导入后开始。</p>
+                <div class="asin-monitor-picker"><div class="field"><label for="asin-monitor-select">监测设置</label><select id="asin-monitor-select"><option value="">新建监测（默认不启用）</option></select></div><button id="asin-monitor-refresh" class="button button-secondary" type="button">刷新监测</button></div>
+                <div class="asin-monitor-controls">
+                  <div class="field asin-monitor-terms"><label for="asin-monitor-terms">关键词（最多 10 个，每项最多 100 字符）</label><textarea id="asin-monitor-terms" rows="2" placeholder="每行一个，或用逗号分隔。留空可仅采集商品；定期监测至少填写一个词。"></textarea></div>
+                  <div class="field"><label for="asin-monitor-interval">间隔（小时）</label><input id="asin-monitor-interval" type="number" min="1" max="720" step="1" value="24"></div>
+                  <label class="asin-check"><input id="asin-monitor-enabled" type="checkbox">启用定期监测</label>
+                </div>
+                <div class="asin-monitor-actions"><button id="asin-monitor-save" class="button button-secondary" type="button">保存监测设置</button><button id="asin-monitor-run" class="button button-secondary" type="button" disabled>立即检查</button><button id="asin-monitor-delete" class="button button-danger" type="button" hidden>删除监测</button><button id="asin-collect" class="button button-primary" type="button">采集 ASIN 证据</button></div>
+                <p id="asin-monitor-status" class="field-help" role="status"></p><dl id="asin-monitor-details" class="asin-monitor-details"></dl>
+              </section>
+              <details class="panel asin-limitations"><summary>数据范围与限制</summary><ul id="asin-limitations-list"></ul></details>
+            </div>
+          </div>
         </section>
 
         <section id="view-research" class="view" aria-labelledby="research-title" hidden><div class="page-heading"><div><p class="eyebrow">ASK · OBSERVE · UNDERSTAND</p><h1 id="research-title">研究工作台</h1><p>明确输入与数据模式，运行可追溯的研究工具。</p></div><a class="button button-secondary" href="#imports"><svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg>导入我的数据</a></div><div class="research-layout"><section class="panel research-form-panel" aria-labelledby="tool-form-title"><div class="field"><label for="tool-select">选择研究工具</label><select id="tool-select"></select></div><div class="tool-description"><h2 id="tool-form-title">综合研究报告</h2><p id="tool-description"></p></div><form id="research-form"><div id="tool-fields" class="form-grid"></div><p id="research-error" class="form-error" role="alert"></p><div class="form-actions"><p>任务按提交顺序执行，可在任务中心取消。</p><button id="research-submit" class="button button-primary" type="submit">运行研究 <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button></div></form></section><aside class="research-guidance"><section class="panel"><span class="section-kicker">数据模式</span><h3>选择适合当前证据的方式</h3><dl class="mode-guide"><dt><span class="mode-marker"></span>自动 auto</dt><dd>详情优先本地；搜索与关键词尝试公开采集，失败后回退已有数据。</dd><dt><span class="mode-marker live"></span>公开采集 live</dt><dd>尝试当前公开页面；有效缓存可能复用，实际来源见结果。</dd><dt><span class="mode-marker local"></span>仅本地 local</dt><dd>只分析已存观察与导入数据，不发起网络采集。</dd></dl></section><div class="guidance-note"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg><strong>研究边界清晰，结论才可靠</strong><p>公开页面可能受地区、robots 或访问限制影响。暂不可用表示未取得证据，不表示商品或市场不存在。</p></div><a class="text-link" href="#jobs">查看已有任务与结果 <span aria-hidden="true">→</span></a></aside></div></section>

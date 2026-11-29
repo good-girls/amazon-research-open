@@ -6,14 +6,14 @@
 
 真实月销量、营收、竞品广告花费、完整反查流量词、关键词真实搜索量和过去历史需要相应的数据来源；公共页面没有的字段保持缺失。报告不会把 BSR、评论数或词频伪装成这些数据。
 
-## 0. WebUI 与一键部署（0.2.0）
+## 0. WebUI 与一键部署（0.3.0 本地分支构建示例）
 
-WebUI 默认监听 **`0.0.0.0:8787`**，用浏览器访问 `http://服务器IP:8787`。内置登录、研究表单、CSV/JSON/HTML 上传、串行任务队列/取消、合成演示、报告预览与下载；MCP 和 CLI 仍可独立使用。
+WebUI 默认监听 **`0.0.0.0:8787`**，用浏览器访问 `http://服务器IP:8787`。内置登录、研究表单、CSV/JSON/HTML 上传、串行任务队列/取消、合成演示、报告预览与下载；MCP 和 CLI 仍可独立使用。以下 0.3.0 文件名是本地分支构建示例，不代表已生成可下载文件或已公开 Release。
 
 | 平台 | 入口 | 运行方式 |
 |---|---|---|
-| Windows x64 | `amazon-research-open-0.2.0-windows-x64.exe` | 双击运行，首次自动释放程序、初始化并打开浏览器；不需另装 Node |
-| Debian / Ubuntu / CentOS Stream 9+ 等 | `amazon-research-open-0.2.0-linux.run` | 自解压安装，内含 JS 依赖；缺少适用 Node 时校验下载官方运行时 |
+| Windows x64 | `amazon-research-open-0.3.0-windows-x64.exe` | 双击运行，首次自动释放程序、初始化并打开浏览器；不需另装 Node |
+| Debian / Ubuntu / CentOS Stream 9+ 等 | `amazon-research-open-0.3.0-linux.run` | 自解压安装，内含 JS 依赖；缺少适用 Node 时校验下载官方运行时 |
 | Alpine | 同一 `.run` / 源码安装器 | 使用 musl 原生 Node；缺少 Node 时使用 Alpine `apk`，不安装 glibc 二进制 |
 | Docker | 源码包中的 `Dockerfile` + `compose.yaml` | `docker compose up -d --build`，默认端口 8787、持久化命名卷 |
 
@@ -23,10 +23,10 @@ WebUI 默认监听 **`0.0.0.0:8787`**，用浏览器访问 `http://服务器IP:8
 
 ```bash
 # 后台服务安装；会创建专用非 root 运行账号
-sudo sh amazon-research-open-0.2.0-linux.run --system
+sudo sh amazon-research-open-0.3.0-linux.run --system
 
 # 或：普通用户安装与前台启动，不改系统服务
-sh amazon-research-open-0.2.0-linux.run --prefix "$HOME/.local/share/amazon-research-open" --no-service
+sh amazon-research-open-0.3.0-linux.run --prefix "$HOME/.local/share/amazon-research-open" --no-service
 "$HOME/.local/share/amazon-research-open/bin/amazon-research-open"
 ```
 
@@ -50,7 +50,7 @@ npm ci --omit=dev --ignore-scripts
 npm run web
 ```
 
-完整的安装、升级、备份、卸载和测试范围见 [部署说明](docs/DEPLOYMENT.md)、[Windows 说明](docs/WINDOWS.md)、[验证记录](docs/VALIDATION.md)。首次初始化只生成本地口令哈希；Web 任务列表在进程重启后清空，已保存的证据和报告会保留。取消任务不会回滚已完成的采集。
+完整的安装、升级、备份、卸载和测试范围见 [部署说明](docs/DEPLOYMENT.md)、[Windows 说明](docs/WINDOWS.md)、[ASIN 工作台与 API 参考](docs/ASIN-INTELLIGENCE.md)、[验证记录](docs/VALIDATION.md)。ASIN 页默认只读本地已保存证据；周期、关键词筛选、采集和监测的边界见 [ASIN 文档](docs/ASIN-INTELLIGENCE.md)。首次初始化只生成本地口令哈希；Web 任务列表在进程重启后清空，已保存的证据和报告会保留。取消任务不会回滚已完成的采集。
 
 ## 1. 快速运行
 

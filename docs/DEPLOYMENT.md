@@ -81,6 +81,8 @@ Alpine 不会偷偷安装 glibc 兼容层或 glibc Node 二进制。若旧 Alpin
 
 原生安装配置在安装前缀的 `config.env`，例如 `/opt/amazon-research-open/config.env`。其中包含 `HOST`、`PORT` 和三个持久化目录。systemd 使用 `EnvironmentFile`，OpenRC 由同一启动器加载；系统配置权限为 `root:amazon-research 0640`。修改地址/端口后重启服务。手动运行源码也可用 `AMAZON_RESEARCH_WEB_HOST` / `AMAZON_RESEARCH_WEB_PORT`；部署启动器使用自己的 `config.env`。
 
+ASIN 自动监测创建后默认禁用；须显式启用才会参与调度。监测与手动采集共用串行任务队列；`AMAZON_RESEARCH_MONITORS_PAUSED=1` 仅暂停自动调度，`AMAZON_RESEARCH_OFFLINE=1` 禁止在线采集并暂停监测。重启不会续跑中断监测任务或补跑错过周期，已保存证据不回滚；详细取消、离线及恢复语义见 [ASIN 工作台与 API 参考](ASIN-INTELLIGENCE.md#5-暂停离线与重启语义)。
+
 安装时自设密码，避免把明文放入命令参数或 shell 历史（以下交互读取使用 Bash）：
 
 ```bash

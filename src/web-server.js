@@ -13,11 +13,32 @@ import { WebAuth } from './web-auth.js';
 import { JobQueue } from './web-jobs.js';
 import { writeReport } from './report.js';
 import { readImport } from './importer.js';
+import { MonitorStore, MonitorScheduler } from './monitors.js';
+import { normalizeAsin, normalizeSite } from './config.js';
 
 const MAX_IMPORT_BYTES=10*1024*1024;
 const REPORT_FILES=new Map([['report.md','text/markdown; charset=utf-8'],['dashboard.html','text/html; charset=utf-8'],['data.json','application/json; charset=utf-8'],['products.csv','text/csv; charset=utf-8'],['keywords.csv','text/csv; charset=utf-8']]);
 const STATIC_TYPES={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.ico':'image/x-icon'};
 const bad=(code,message,statusCode=400)=>Object.assign(new ResearchError(code,message),{statusCode});
+const terminalJob=status=>['succeeded','failed','cancelled'].includes(status);
+function exactFields(value,fields) {
+  for(const key of Object.keys(value)) if(!fields.includes(key)) throw bad('INVALID_FIELD',`未知字段：${key}`);
+  return value;
+}
+function asinValue(value) {
+  try {return normalizeAsin(decodeURIComponent(value));} catch(error) {
+    if(error instanceof URIError) throw bad('INVALID_ASIN','ASIN 路径编码无效。');
+    throw error;
+  }
+}
+function collectionInput(body,asin) {
+  exactFields(body,['site','keywords','refresh']);
+  if(body.site!==undefined && typeof body.site!=='string') throw bad('INVALID_SITE','site 必须是字符串。');
+  const keywords=body.keywords===undefined?[]:body.keywords;
+  if(!Array.isArray(keywords) || keywords.length>10 || keywords.some(value=>typeof value!=='string' || !value.trim() || Array.from(value.trim()).length>100 || /[\u0000-\u001f\u007f]/.test(value))) throw bad('INVALID_KEYWORDS','keywords 最多包含 10 个 1–100 字符的字符串。');
+  if(body.refresh!==undefined && typeof body.refresh!=='boolean') throw bad('INVALID_REFRESH','refresh 必须是布尔值。');
+  return {asin,site:normalizeSite(body.site?.trim()??'US'),keywords:keywords.map(value=>value.trim()),refresh:body.refresh??true};
+}
 const inside=(root,target)=>{const relative=path.relative(root,target);return relative==='' || (!relative.startsWith('..'+path.sep) && relative!=='..' && !path.isAbsolute(relative));};
 
 function securityHeaders(res) {
@@ -70,7 +91,7 @@ export function webSettings(env=process.env) {
   const base=settings(env);
   const port=Number(env.AMAZON_RESEARCH_WEB_PORT || env.PORT || 8787);
   if (!Number.isInteger(port) || port<1 || port>65535) throw bad('INVALID_PORT','端口必须是 1–65535 的整数。');
-  return {...base,importRoot:path.resolve(env.AMAZON_RESEARCH_IMPORT_DIR || path.join(base.dataDir,'incoming')),host:env.AMAZON_RESEARCH_WEB_HOST || env.HOST || '0.0.0.0',port,webRoot:path.join(ROOT,'web'),password:env.AMAZON_RESEARCH_WEB_PASSWORD || undefined,secureCookies:env.AMAZON_RESEARCH_WEB_SECURE_COOKIES==='1'};
+  return {...base,importRoot:path.resolve(env.AMAZON_RESEARCH_IMPORT_DIR || path.join(base.dataDir,'incoming')),host:env.AMAZON_RESEARCH_WEB_HOST || env.HOST || '0.0.0.0',port,webRoot:path.join(ROOT,'web'),password:env.AMAZON_RESEARCH_WEB_PASSWORD || undefined,secureCookies:env.AMAZON_RESEARCH_WEB_SECURE_COOKIES==='1',monitorsPaused:env.AMAZON_RESEARCH_MONITORS_PAUSED==='1'};
 }
 
 export async function createWebApp(options={}) {
@@ -84,7 +105,51 @@ export async function createWebApp(options={}) {
   const catalog=new Map(toolCatalog(service).map(tool=>[tool.name,tool]));
   const jobs=new JobQueue(options.queueOptions);
   const reportCache=new Map();
-  let closed=false;
+  let closed=false;let closing;
+  const monitors=new MonitorStore(service.store.db,options.monitorOptions);
+  monitors.recoverInterrupted();
+  const scheduler=new MonitorScheduler({intervalMs:60000,...options.schedulerOptions,store:monitors,enqueue:enqueueMonitor,
+    paused:()=>Boolean(config.monitorsPaused),offline:()=>Boolean(service.config.offline)});
+
+  function requireOnline() {
+    if(service.config.offline) throw bad('OFFLINE_MODE','离线模式下不能提交在线采集任务。',409);
+  }
+  function enqueueMonitor(monitor) {
+    let job;
+    const runId=monitor.runId;
+    try {
+      if(closed) throw bad('SHUTTING_DOWN','服务正在停止。',503);
+      requireOnline();
+      job=jobs.submit({tool:'asin_collect',label:`监测 ${monitor.site} ${monitor.asin}`,run:signal=>{
+        if(!monitors.markRunning(monitor.id,job.id,{runId})) throw bad('MONITOR_RUN_LOST','监测任务已取消或配置已删除。',409);
+        return service.withSignal(signal,()=>service.collectAsin({asin:monitor.asin,site:monitor.site,keywords:monitor.keywords,refresh:true},signal));
+      },cleanup:()=>{
+        const finished=jobs.get(job.id);
+        if(finished && terminalJob(finished.status)) monitors.finish(monitor.id,{jobId:job.id,runId,status:finished.status,error:finished.error,summary:finished.result??null});
+      }});
+      // submit() schedules a drain microtask; bind the private claim before it runs.
+      if(!monitors.markQueued(monitor.id,job.id,{runId})) throw bad('MONITOR_RUN_LOST','无法绑定监测任务。',409);
+      return job;
+    } catch(error) {
+      if(job) void jobs.cancel(job.id);
+      monitors.finish(monitor.id,{runId,status:'failed',error,summary:{stage:'enqueue'}});
+      throw error;
+    }
+  }
+  async function cancelMonitor(monitor,{deleting=false}={}) {
+    if(!['queued','running'].includes(monitor.lastStatus)) return;
+    const active=monitors.runs(monitor.id).find(run=>['queued','running'].includes(run.status));
+    if(!active) return;
+    const queued=active.jobId?jobs.get(active.jobId):null;
+    if(queued && !terminalJob(queued.status)) await jobs.cancel(active.jobId);
+    // Deletion removes the config needed by finish(); finalize its history first.
+    // Disabled monitors finish through queue cleanup so no future run is scheduled.
+    if(deleting || !queued || terminalJob(queued.status)) {
+      const finished=active.jobId?jobs.get(active.jobId):null;
+      monitors.finish(monitor.id,{runId:active.id,...(active.jobId?{jobId:active.jobId}:{}),
+        status:finished && terminalJob(finished.status)?finished.status:'cancelled',error:finished?.error,summary:finished?.result??null});
+    }
+  }
 
   async function describeReport(relative) {
     const directory=await safePath(config.reportDir,relative);
@@ -166,6 +231,45 @@ export async function createWebApp(options={}) {
         if(!['GET','HEAD'].includes(method)) auth.requireCsrf(req,session);
         if(method==='POST' && pathname==='/api/logout') {res.setHeader('Set-Cookie',auth.logout(session));return json(res,200,{authenticated:false});}
         if(method==='GET' && pathname==='/api/capabilities') return json(res,200,service.capabilities());
+        const asinMatch=/^\/api\/asin\/([^/]+)(\/collect)?$/.exec(pathname);
+        if(asinMatch && method==='GET' && !asinMatch[2]) {
+          const asin=asinValue(asinMatch[1]);const site=normalizeSite((url.searchParams.get('site')??'US').trim());
+          const days=url.searchParams.get('days')??'30';
+          if(!['30','90','all'].includes(days)) throw bad('INVALID_DAYS','days 只能是 30、90 或 all。');
+          return json(res,200,service.asinDashboard({asin,site,days:days==='all'?'all':Number(days),query:url.searchParams.get('query')??'',keyword:url.searchParams.get('keyword')??''}));
+        }
+        if(asinMatch && method==='POST' && asinMatch[2]) {
+          const args=collectionInput(await bodyJson(req,16384),asinValue(asinMatch[1]));requireOnline();
+          return json(res,202,{job:jobs.submit({tool:'asin_collect',label:`采集 ${args.site} ${args.asin}`,run:signal=>service.withSignal(signal,()=>service.collectAsin(args,signal))})});
+        }
+        if(method==='GET' && pathname==='/api/monitors') {
+          const filters={};for(const key of ['asin','site']) if(url.searchParams.has(key)) filters[key]=url.searchParams.get(key);
+          const status=scheduler.status();
+          return json(res,200,{monitors:monitors.list(filters),scheduler:{...status,running:status.started&&!status.paused&&!status.offline}});
+        }
+        if(method==='POST' && pathname==='/api/monitors') return json(res,201,{monitor:monitors.create(await bodyJson(req,16384))});
+        const monitorMatch=/^\/api\/monitors\/([^/]+)(?:\/(run|runs))?$/.exec(pathname);
+        if(monitorMatch && ['GET','PATCH','DELETE','POST'].includes(method)) {
+          const id=monitorMatch[1];const action=monitorMatch[2];
+          if((!action && ['PATCH','DELETE'].includes(method)) || (action==='run' && method==='POST') || (action==='runs' && method==='GET')) {
+            const existing=monitors.get(id);if(!existing) throw bad('MONITOR_NOT_FOUND','监测配置不存在。',404);
+            if(method==='PATCH') {
+              const patch=await bodyJson(req,16384);const monitor=monitors.update(id,patch);
+              if(!monitor) throw bad('MONITOR_NOT_FOUND','监测配置不存在。',404);
+              if(patch.enabled===false) await cancelMonitor(monitor);
+              return json(res,200,{monitor:monitors.get(id)});
+            }
+            if(method==='DELETE') {await cancelMonitor(existing,{deleting:true});monitors.remove(id);return json(res,200,{deleted:true});}
+            if(action==='runs') return json(res,200,{runs:monitors.runs(id)});
+            exactFields(await bodyJson(req,4096),[]);requireOnline();
+            const claimed=monitors.claim(id,{manual:true});
+            if(!claimed) {
+              if(!monitors.get(id)) throw bad('MONITOR_NOT_FOUND','监测配置不存在。',404);
+              throw bad('MONITOR_BUSY','监测任务已在排队或运行中。',409);
+            }
+            return json(res,202,{job:enqueueMonitor(claimed)});
+          }
+        }
         if(method==='GET' && pathname==='/api/jobs') return json(res,200,{jobs:jobs.list(),persistent:false,note:'任务队列在内存中；服务重启会清空队列，数据与报告会保留。'});
         if(method==='POST' && pathname==='/api/jobs') {
           const body=await bodyJson(req);
@@ -195,9 +299,12 @@ export async function createWebApp(options={}) {
                 // Temporary UUID paths are not observation identities. Re-uploading
                 // the same undated file must retain its original import timestamp.
                 const filename=path.basename(body.filename);
-                for(const {record} of imported.records) record.source.inputFile=`web-upload:${filename}`;
-                const counts=service.store.addBatch(imported.records);
-                return {status:'ok',counts,inputFile:filename,warnings:imported.warnings};
+                for(const {record} of imported.records) {
+                  record.source.inputFile=`web-upload:${filename}`;
+                  if(record.metricSource) record.metricSource.inputFile=record.source.inputFile;
+                }
+                const {counts,rankEvidence}=service.storeImported(imported.records);
+                return {status:'ok',counts,rankEvidence,inputFile:filename,warnings:imported.warnings};
               }
             })});
           } catch(error) {await cleanup();throw error;}
@@ -233,17 +340,21 @@ export async function createWebApp(options={}) {
       if(method==='HEAD') return res.end();const stream=createReadStream(target);stream.on('error',error=>res.destroy(error));return stream.pipe(res);
     } catch(error) {
       if(res.headersSent) {res.destroy();return;}
-      const status=error.statusCode || (error.code==='ENOENT'?404:500);
+      const status=error.statusCode || (error.code==='ENOENT'?404:error instanceof ResearchError?400:500);
       if(status>=500) options.logger?.error?.(`Web request failed: ${error.code || error.name}`);
       return json(res,status,{error:status>=500?{code:error.code||'INTERNAL_ERROR',message:'服务处理请求失败，请查看本机日志。'}:asError(error)});
     }
   }
-  async function close() {
-    if(closed) return;closed=true;
-    service.client?.close?.();
-    await jobs.close();service.close();auth.close();
+  function close() {
+    return closing??=(async()=>{
+      closed=true;scheduler.stop();
+      try {await scheduler.ticking;} catch(error) {options.logger?.error?.(`Monitor scheduler failed: ${error.code || error.name}`);}
+      await service.client?.close?.();
+      await jobs.close();service.close();auth.close();
+    })();
   }
-  return {handle,close,config,service,jobs,auth,initialPassword:opened.initialPassword,authFile:opened.filename,reports};
+  scheduler.start();
+  return {handle,close,config,service,jobs,monitors,scheduler,auth,initialPassword:opened.initialPassword,authFile:opened.filename,reports};
 }
 
 export async function startWebServer(options={}) {

@@ -1,6 +1,6 @@
 # Windows x64 单文件版本
 
-发布文件为 `amazon-research-open-0.2.0-windows-x64.exe`。它使用官方 Node.js Single Executable Application（SEA），内嵌 Node.js v24.22.3、应用源码、锁定的生产依赖及 WebUI 静态资源。Windows 端不需要另行安装 Node.js、npm、Python 或数据库。
+本页文件名如 `amazon-research-open-0.3.0-windows-x64.exe` 均为本地 0.3.0 分支构建示例，不表示已公开 Release 或已在 Windows 实测。构建方式使用官方 Node.js Single Executable Application（SEA），内嵌 Node.js v24.22.3、应用源码、锁定的生产依赖及 WebUI 静态资源。Windows 端不需要另行安装 Node.js、npm、Python 或数据库。
 
 这是保留控制台窗口的 x64 程序，面向官方 Node.js 24 支持的 64 位 Windows（例如 Windows 10 / 11）。程序不提权、不注册系统服务、不修改注册表，也不自动配置防火墙。
 
@@ -21,22 +21,22 @@ EXE 未签名。Windows SmartScreen 可能显示“Windows 已保护你的电脑
 
 ```powershell
 # 先创建登录配置、显示首次随机口令，然后退出，不启动服务器或浏览器
-.\amazon-research-open-0.2.0-windows-x64.exe --init
+.\amazon-research-open-0.3.0-windows-x64.exe --init
 
 # 只允许本机访问，不自动打开浏览器
-.\amazon-research-open-0.2.0-windows-x64.exe --host 127.0.0.1 --no-browser
+.\amazon-research-open-0.3.0-windows-x64.exe --host 127.0.0.1 --no-browser
 
 # 改用其他端口
-.\amazon-research-open-0.2.0-windows-x64.exe --port 8788
+.\amazon-research-open-0.3.0-windows-x64.exe --port 8788
 
 # 设置或重置登录口令；至少 12 个字符，最多 1024 字节
 $env:AMAZON_RESEARCH_WEB_PASSWORD = 'replace-with-a-long-unique-password'
-.\amazon-research-open-0.2.0-windows-x64.exe --init
+.\amazon-research-open-0.3.0-windows-x64.exe --init
 Remove-Item Env:AMAZON_RESEARCH_WEB_PASSWORD
 
 # 环境变量也可关闭自动打开浏览器
 $env:AMAZON_RESEARCH_NO_BROWSER = '1'
-.\amazon-research-open-0.2.0-windows-x64.exe
+.\amazon-research-open-0.3.0-windows-x64.exe
 ```
 
 口令变量的完整名称是 `AMAZON_RESEARCH_WEB_PASSWORD`。未设置时，首次启动生成随机口令，明文仅显示一次；以后使用已保存的口令。显式设置该变量并启动程序会重新写入口令哈希，适用于忘记口令后的重置。不要把真实口令写进脚本、发行包或分享的终端日志。
@@ -51,7 +51,7 @@ $env:AMAZON_RESEARCH_NO_BROWSER = '1'
 
 | 主目录内的位置 | 用途 |
 | --- | --- |
-| `app-0.2.0\` | 从 EXE 提取的版本化源码、生产依赖及 WebUI，可重新生成 |
+| `app-0.3.0\` | 从 EXE 提取的版本化源码、生产依赖及 WebUI，可重新生成 |
 | `data\` | 持久数据库和 `web-auth.json` 登录哈希（任务队列在内存中，重启会清空） |
 | `reports\` | 持久报告 |
 | `incoming\` | 待导入文件 |
@@ -60,19 +60,19 @@ $env:AMAZON_RESEARCH_NO_BROWSER = '1'
 
 ```powershell
 $env:AMAZON_RESEARCH_HOME = 'D:\AmazonResearchOpen'
-.\amazon-research-open-0.2.0-windows-x64.exe --no-browser
+.\amazon-research-open-0.3.0-windows-x64.exe --no-browser
 ```
 
-首次启动先在随机暂存目录提取并校验每个文件，然后原子改名为版本目录。解包器拒绝路径穿越、绝对路径、Windows 保留名称、符号链接、硬链接、特殊设备文件以及大小写冲突，并支持 USTAR、PAX 路径和 GNU 长文件名。成功标记包含版本与归档 SHA-256；后续启动还会核对应用文件大小和哈希。文件损坏时重新解包，旧版本目录保留为 `app-0.2.0.previous-…`。
+首次启动先在随机暂存目录提取并校验每个文件，然后原子改名为版本目录。解包器拒绝路径穿越、绝对路径、Windows 保留名称、符号链接、硬链接、特殊设备文件以及大小写冲突，并支持 USTAR、PAX 路径和 GNU 长文件名。成功标记包含版本与归档 SHA-256；后续启动还会核对应用文件大小和哈希。文件损坏时重新解包，旧版本目录保留为 `app-0.3.0.previous-…`。
 
 解包不会覆盖独立的持久数据、报告或导入目录。替换 EXE 升级前应停止旧进程并备份这些持久目录。不同版本可保留各自的应用目录；它们共用持久数据。手工清理应用缓存前先关闭所有实例，不要删除持久目录，除非确实要清除自己的数据。
 
 ## 核对发布文件
 
-发布目录同时提供 `SHA256SUMS.txt` 和 `release.json`。在 PowerShell 中计算 EXE 的 SHA-256，与发布清单比较：
+构建成功后应在输出目录取得 `SHA256SUMS.txt` 和 `release.json`。在 PowerShell 中计算 EXE 的 SHA-256，与同次构建清单比较：
 
 ```powershell
-Get-FileHash .\amazon-research-open-0.2.0-windows-x64.exe -Algorithm SHA256
+Get-FileHash .\amazon-research-open-0.3.0-windows-x64.exe -Algorithm SHA256
 ```
 
 清单中的哈希针对已注入应用的最终 EXE，不是上游原始 Node.js 文件。`release.json` 另记录官方运行时来源与哈希、源码锁文件哈希、引导脚本哈希、应用归档哈希、SEA blob 哈希、文件数量、工具版本和构建主机信息。上游 Node.js 的签名在注入后失效；构建器清除该签名目录，最终程序明确为未签名版本。
@@ -81,7 +81,7 @@ Get-FileHash .\amazon-research-open-0.2.0-windows-x64.exe -Algorithm SHA256
 
 构建入口是 [build-windows.mjs](../scripts/build-windows.mjs)，独立引导器是 [windows-bootstrap.cjs](../scripts/windows-bootstrap.cjs)，归档安全测试是 [windows-package.test.js](../test/windows-package.test.js)。构建器不会修改根依赖或锁文件；所有下载、隔离依赖、工具、中间文件和输出均在 `.artifacts/windows-build/` 下。
 
-需要恰好 **Node.js v24.22.3** 和 npm，以及访问 Node.js 官方发布站、npm registry 的网络。Linux ARM64 构建主机无需 Wine、Windows 虚拟机、MinGW、Docker 或系统压缩工具。构建前确认服务器、WebUI、根包及锁文件均已完成且版本统一为 0.2.0；不要在其他协作者仍写入应用文件时发布。
+需要恰好 **Node.js v24.22.3** 和 npm，以及访问 Node.js 官方发布站、npm registry 的网络。Linux ARM64 构建主机无需 Wine、Windows 虚拟机、MinGW、Docker 或系统压缩工具。构建前确认服务器、WebUI、根包及锁文件均已完成且版本统一为 0.3.0；不要在其他协作者仍写入应用文件时发布。
 
 ```sh
 # 仅准备并校验官方 Windows x64 运行时和隔离工具，不打包应用
@@ -110,11 +110,11 @@ node scripts/build-windows.mjs --host-smoke
 
 | 输出 | 用途 |
 | --- | --- |
-| `amazon-research-open-0.2.0-windows-x64.exe` | 交付 Windows 用户的单文件程序 |
+| `amazon-research-open-0.3.0-windows-x64.exe` | 交付 Windows 用户的单文件程序 |
 | `SHA256SUMS.txt` | 最终 EXE 校验值 |
 | `release.json` | 构建来源与验证元数据 |
 | `app.tar.gz` / `app-manifest.json` / `sea-prep.blob` | 可核查的中间产物，不是用户所需旁置文件 |
-| `amazon-research-open-0.2.0-linux-arm64-smoke` | 在本次 Linux ARM64 构建主机运行的辅助 SEA；不作为 Windows 发布文件 |
+| `amazon-research-open-0.3.0-linux-arm64-smoke` | 在本次 Linux ARM64 构建主机运行的辅助 SEA；不作为 Windows 发布文件 |
 
 在 Linux 上运行辅助 SEA 时，把 `AMAZON_RESEARCH_HOME` 指向专用测试目录，使用 `--init --no-browser`、`--extract-only` 以及实际服务 API 检查。`--host-smoke` 生成该文件，但不会自动启动服务器。
 
@@ -122,6 +122,6 @@ node scripts/build-windows.mjs --host-smoke
 
 ## 验证范围与限制
 
-本次构建环境为 Debian 12 / Linux ARM64、Node.js v24.22.3。真实 Linux SEA 可验证相同引导器和内嵌应用的解包、ESM 加载、认证初始化与服务启动；Windows PE 结构、资源内容和哈希可在该主机静态验证。
+若在 Debian 12 / Linux ARM64、Node.js v24.22.3 环境构建，可用真实 Linux SEA 验证相同引导器和内嵌应用的解包、ESM 加载、认证初始化与服务启动；Windows PE 结构、资源内容和哈希可在该主机静态验证。这些是待执行的验证方式，不是对当前 0.3.0 构建已通过验证的声明。
 
-构建环境没有 Wine、Windows VM 或 Windows 设备，因此**不声称已在 Windows 上运行此 EXE**。Windows 首次启动、PowerShell 打开浏览器、SmartScreen、杀毒软件及防火墙交互仍应在目标机器验收。Windows 实测前，发布元数据保持 `windowsRuntimeTested:false`。Linux SEA 的运行结果不能替代 Windows 动态测试。
+Windows 首次启动、PowerShell 打开浏览器、SmartScreen、杀毒软件及防火墙交互应在目标机器验收；本页不据此声称当前分支已完成 Windows 动态测试。Linux SEA 的运行结果不能替代 Windows 动态测试。

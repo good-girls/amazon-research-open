@@ -171,7 +171,7 @@ async function collectApplication() {
   const lockBytes = fs.readFileSync(path.join(ROOT, 'package-lock.json'));
   const pkg = JSON.parse(packageBytes);
   const lock = JSON.parse(lockBytes);
-  if (pkg.name !== 'amazon-research-open' || pkg.version !== '0.2.0' || lock.version !== pkg.version || lock.packages?.['']?.version !== pkg.version) throw new Error('Wait for the final, matching 0.2.0 package.json and package-lock.json before release packing.');
+  if (pkg.name !== 'amazon-research-open' || typeof pkg.version !== 'string' || !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(pkg.version) || lock.version !== pkg.version || lock.packages?.['']?.version !== pkg.version) throw new Error('Wait for a final, matching release version in package.json and package-lock.json before release packing.');
   if (JSON.stringify(lock.packages?.['']?.dependencies) !== JSON.stringify(pkg.dependencies)) throw new Error('Root production dependencies differ from the lockfile.');
   for (const required of ['src/web-server.js', 'web/index.html']) {
     if (!fs.existsSync(path.join(ROOT, required))) throw new Error(`Wait for the completed server/frontend asset: ${required}`);

@@ -2,7 +2,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-export const VERSION = '0.2.0';
+export const VERSION = '0.3.0';
 export const SITES = Object.freeze({
   US: { domain: 'www.amazon.com', market: 'ATVPDKIKX0DER', currency: 'USD', language: 'en_US' },
   GB: { domain: 'www.amazon.co.uk', market: 'A1F83G8C2ARO7P', currency: 'GBP', language: 'en_GB' },

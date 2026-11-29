@@ -8,6 +8,7 @@ import { readImport } from './importer.js';
 import { extractSearchTerms } from './keywords.js';
 import { analyzeMarket, analyzeReviews, classifyKeywords, auditListing, calculateProfit, analyzeHistory } from './analysis.js';
 import { writeReport } from './report.js';
+import { parseSearchPlacements, RankEvidenceStore } from './rank-evidence.js';
 
 function guardPage(response) {
   const blocked = detectBlocked(response.body);
@@ -20,6 +21,7 @@ export class ResearchService {
   constructor(config = settings(), { store, client } = {}) {
     this.config = config; this.store = store || new Store(path.join(config.dataDir,'research.sqlite'));
     this.client = client || new PublicClient(this.store,config);
+    this.rankEvidence = new RankEvidenceStore(this.store.db);
   }
   capabilities() {
     return { name:'Amazon Research Open', version:VERSION, sorftimeRequired:false, apiKeyRequired:false,
@@ -31,10 +33,58 @@ export class ResearchService {
         {name:'local_history',requiresKey:false,availability:'from first collection onward'}
       ], limitations:DATA_LIMITS, paths:{dataDir:this.config.dataDir,reportDir:this.config.reportDir,importRoot:this.config.importRoot} };
   }
+  storeImported(records) {
+    return this.store.transaction(() => {
+      const counts=this.store.addBatch(records);
+      const rankEvidence=this.rankEvidence.recordImport(records);
+      return {counts,rankEvidence};
+    });
+  }
   async importData(options) {
     const imported = await readImport(options,this.config);
-    const counts = this.store.addBatch(imported.records);
-    return { status:'ok', counts, inputFile:imported.inputFile || null, warnings:imported.warnings };
+    const saved = this.storeImported(imported.records);
+    return { status:'ok', counts:saved.counts, rankEvidence:saved.rankEvidence, inputFile:imported.inputFile || null, warnings:imported.warnings };
+  }
+  asinDashboard({ asin, site='US', days=30, query='', keyword='' } = {}) {
+    site=normalizeSite(site); asin=normalizeAsin(asin);
+    const all = days === 'all';
+    const windowDays = all ? 'all' : Number(days);
+    if (!all && (!Number.isSafeInteger(windowDays) || windowDays < 1 || windowDays > 3650)) throw new ResearchError('INVALID_LIMIT','days must be 1–3650 or all.');
+    if (typeof query !== 'string' || Array.from(query).length > 200 || typeof keyword !== 'string' || Array.from(keyword).length > 300) throw new ResearchError('INVALID_QUERY','Dashboard filters exceed their character limits.');
+    const product=this.store.list('product',{site,asin,limit:1})[0] || null;
+    const cutoff=all ? '' : new Date(Date.now()-windowDays*86400000).toISOString();
+    const snapshots=this.store.list('product',{site,asin,latest:false,limit:5000}).filter(row=>row.observedAt>=cutoff);
+    const keywords=this.rankEvidence.keywordRows({site,asin,days:windowDays,query,limit:500});
+    const coverage={...this.rankEvidence.coverage({site,asin}),days:'all'};
+    const reviews=this.store.list('review',{site,asin,limit:1000});
+    const selected=keyword.trim();
+    const rankHistory=selected ? this.rankEvidence.rankHistory({site,asin,keyword:selected,days:windowDays,limit:5000}) : [];
+    const listingAudit=product ? auditListing(product,{keywords:selected?[selected]:[]}) : null;
+    return { site, asin, product, history:{snapshots}, keywords,
+      rankHistory, selectedKeyword:selected, coverage, reviews:{sampleCount:reviews.length,analysis:analyzeReviews(reviews)}, listingAudit,
+      summary:{keywordCount:keywords.summary.keywords,organicKeywords:keywords.summary.organicKeywords,
+        sponsoredKeywords:keywords.summary.sponsoredKeywords,rankSnapshots:keywords.summary.observations,
+        productSnapshots:snapshots.length,firstObservedAt:keywords.summary.firstEvidenceAt,lastObservedAt:keywords.summary.lastEvidenceAt},
+      generatedAt:new Date().toISOString(),limitations:[...DATA_LIMITS,...coverage.notes] };
+  }
+  async collectAsin({ asin, site='US', keywords=[], refresh=true } = {}) {
+    asin=normalizeAsin(asin); site=normalizeSite(site);
+    if (!Array.isArray(keywords) || keywords.length > 10 || keywords.some(value=>typeof value!=='string' || !value.trim() || Array.from(value.trim()).length>100 || /[\u0000-\u001f\u007f]/.test(value))) throw new ResearchError('INVALID_KEYWORDS','Provide at most 10 keywords of 1–100 characters.');
+    const terms=[...new Map(keywords.map(value=>{const term=value.replace(/\s+/gu,' ').trim();return [term.normalize('NFKC').toLowerCase(),term];})).values()];
+    const product=await this.productDetail({asin,site,mode:'live',refresh});
+    const warnings=[]; if (product.error) warnings.push(product.error);
+    let checked=0; let observations=0;
+    for (const keyword of terms) {
+      try {
+        const url=new URL(`https://${SITES[site].domain}/s`); url.searchParams.set('k',keyword);
+        const response=await this.client.get(url.href,{force:refresh}); guardPage(response);
+        const sample=parseSearchPlacements(response.body,{site,keyword,url:response.url,observedAt:response.fetchedAt,page:1});
+        const recorded=this.rankEvidence.recordSearch({...sample,checkedAsins:[asin]});
+        checked++; observations+=recorded.observations;
+      } catch(error) { warnings.push(warning(error)); }
+    }
+    return {status:warnings.length?'partial':'ok',asin,site,productStatus:product.status,keywordsRequested:terms.length,keywordsChecked:checked,rankObservations:observations,warnings,
+      note:'Keyword ranks describe only complete parsed first-page samples. Failed or blocked pages do not record absence.'};
   }
   async productDetail({ asin,site='US',mode='auto',refresh=false } = {}) {
     site=normalizeSite(site); asin=normalizeAsin(asin);

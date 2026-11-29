@@ -106,6 +106,7 @@ export function safeExternalUrl(value) { try { const url = new URL(value); retur
 export class ApiError extends Error {
   constructor(message, status = 0, code = 'NETWORK_ERROR') { super(message); this.name = 'ApiError'; this.status = status; this.code = code; }
 }
+
 export function createApiClient({ fetchImpl = globalThis.fetch.bind(globalThis), getCsrfToken = () => '', onUnauthorized = () => {} } = {}) {
   return async function request(endpoint, { method = 'GET', body, signal } = {}) {
     const headers = { Accept: 'application/json' };
@@ -128,3 +129,130 @@ export function createApiClient({ fetchImpl = globalThis.fetch.bind(globalThis),
     return data;
   };
 }
+
+/** ASIN dashboard helpers. Kept pure so the browser view and tests share the same rules. */
+export function normalizeAsin(value) {
+  const asin = String(value ?? '').trim().toUpperCase();
+  if (!/^[A-Z0-9]{10}$/.test(asin)) throw new Error('ASIN 必须是 10 位字母或数字。');
+  return asin;
+}
+
+export function buildAsinQuery({ site = 'US', days = '30', query = '', keyword = '' } = {}) {
+  site = String(site).trim().toUpperCase(); days = String(days);
+  if (!SITES.includes(site)) throw new Error('请选择受支持的 Amazon 站点。');
+  if (!['30', '90', 'all'].includes(days)) throw new Error('观察周期只能是 30 天、90 天或全部。');
+  query = String(query).trim(); keyword = String(keyword).trim();
+  if ([...query].length > 200 || [...keyword].length > 300) throw new Error('筛选最多 200 字符，关键词最多 300 字符。');
+  const params = new URLSearchParams({ site, days });
+  if (query) params.set('query', query);
+  if (keyword) params.set('keyword', keyword);
+  return params.toString();
+}
+
+export function buildAsinHash(values) {
+  return `#asin?asin=${normalizeAsin(values.asin)}&${buildAsinQuery(values)}`;
+}
+export function parseAsinHash(hash) {
+  if (!String(hash).startsWith('#asin?')) return null;
+  const params = new URLSearchParams(String(hash).slice(6));
+  const values = { asin: normalizeAsin(params.get('asin')), site: params.get('site') || 'US', days: params.get('days') || '30', query: params.get('query') || '', keyword: params.get('keyword') || '' };
+  buildAsinQuery(values); return values;
+}
+export function asinKeywords(value, required = false) {
+  const entries = (Array.isArray(value) ? value : String(value ?? '').split(/[\n,，;；]+/u)).map((word) => String(word).trim()).filter(Boolean);
+  if (entries.some((word) => [...word].length > 100)) throw new Error('每个监测关键词最多 100 字符。');
+  const seen = new Set(); const unique = entries.filter((word) => { const key = word.toLocaleLowerCase(); if (seen.has(key)) return false; seen.add(key); return true; });
+  if (unique.length > 10 || (required && !unique.length)) throw new Error(required ? '请提供 1–10 个关键词。' : '采集关键词最多 10 个。');
+  return unique;
+}
+export function monitorPayload(values) {
+  const asin = normalizeAsin(values.asin); const site = String(values.site).toUpperCase();
+  buildAsinQuery({ site });
+  const intervalHours = Number(values.intervalHours);
+  if (!Number.isInteger(intervalHours) || intervalHours < 1 || intervalHours > 720) throw new Error('监测间隔必须为 1–720 小时的整数。');
+  return { asin, site, keywords: asinKeywords(values.keywords, true), intervalHours, enabled: values.enabled === true };
+}
+export function numericValue(value) {
+  return value === null || value === undefined || typeof value === 'boolean' || typeof value === 'object' || (typeof value === 'string' && !value.trim()) || !Number.isFinite(Number(value)) ? null : Number(value);
+}
+export function currentRanks(row = {}) {
+  const missing = row.presence === 'not_found_in_sample';
+  const valid = (value) => { const number = numericValue(value); return number !== null && Number.isInteger(number) && number > 0 ? number : null; };
+  return { organicRank: missing ? null : valid(row.organicRank), sponsoredRank: missing ? null : valid(row.sponsoredRank) };
+}
+
+export function rankLabel(value) {
+  const rank = currentRanks({ organicRank: value }).organicRank;
+  return rank === null ? '—' : numberLabel(rank, 0);
+}
+
+export function rankSortValue(value) { return currentRanks({ organicRank: value }).organicRank ?? Number.POSITIVE_INFINITY; }
+export function formatCurrency(value, currency) { return moneyLabel(value, currency); }
+
+export function observedTime(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return null;
+  if (typeof value === 'string' && !value.trim()) return null;
+  const time = new Date(value).getTime();
+  return Number.isFinite(time) ? time : null;
+}
+
+/** Unknown samples stay in the timeline so a missing observation breaks a line. */
+export function trendSegments(points, valueKey = 'value') {
+  const segments = []; let current = [];
+  for (const point of Array.isArray(points) ? points : []) {
+    if (observedTime(point?.observedAt) === null || numericValue(point?.[valueKey]) === null) {
+      if (current.length) segments.push(current);
+      current = [];
+    } else current.push(point);
+  }
+  if (current.length) segments.push(current);
+  return segments;
+}
+
+/** Only finite numeric geometry reaches SVG; labels are rendered as text nodes by the view. */
+export function buildTrendModel(points, { width = 640, height = 230, left = 82, right = 20, top = 22, bottom = 48, valueKey = 'value', invert = false, integer = false } = {}) {
+  const timeline = (Array.isArray(points) ? points : []).filter((point) => observedTime(point?.observedAt) !== null).map((point) => ({ ...point, value: numericValue(point[valueKey]), time: observedTime(point.observedAt) })).sort((a, b) => a.time - b.time);
+  const valid = timeline.filter((point) => point.value !== null);
+  const model = { width, height, left, right, top, bottom, pointCount: valid.length, observationCount: timeline.length, missingCount: timeline.length - valid.length, segments: [], yTicks: [], xTicks: [], minTime: null, maxTime: null };
+  if (!valid.length) return model;
+  const minTime = timeline[0].time; const maxTime = timeline.at(-1).time;
+  let minValue = Math.min(...valid.map((point) => point.value)); let maxValue = Math.max(...valid.map((point) => point.value));
+  if (minValue === maxValue) {
+    const delta = integer ? 1 : Math.abs(minValue) * 0.05 || 1;
+    minValue = Math.max(0, minValue - delta); maxValue += delta;
+  }
+  const x = (time) => maxTime === minTime ? (left + width - right) / 2 : left + ((time - minTime) / (maxTime - minTime)) * (width - left - right);
+  const y = (value) => top + (invert ? (value - minValue) / (maxValue - minValue) : (maxValue - value) / (maxValue - minValue)) * (height - top - bottom);
+  const mapped = timeline.map((point) => ({ ...point, x: x(point.time), y: point.value === null ? null : y(point.value) }));
+  return { ...model, minTime, maxTime, segments: trendSegments(mapped), xTicks: [{ value: minTime, x: x(minTime) }, ...(maxTime === minTime ? [] : [{ value: maxTime, x: x(maxTime) }])], yTicks: [{ value: invert ? minValue : maxValue, y: top }, { value: invert ? maxValue : minValue, y: height - bottom }] };
+}
+
+export function trendPath(points, options = {}) {
+  return buildTrendModel(points, options).segments.map((segment) => segment.map((point, index) => `${index ? 'L' : 'M'} ${point.x.toFixed(2)} ${point.y.toFixed(2)}`).join(' ')).join(' ');
+}
+
+export function priceSeries(snapshots) {
+  const rows = Array.isArray(snapshots) ? snapshots : [];
+  const currencyOf = (row) => /^[A-Za-z]{3}$/.test(String(row?.currency || '')) ? row.currency.toUpperCase() : '币种未知';
+  const currencies = [...new Set(rows.filter((row) => numericValue(row?.price) !== null).map(currencyOf))];
+  return currencies.map((currency) => ({ currency, points: rows.map((row) => ({ observedAt: row.observedAt, value: currencyOf(row) === currency ? numericValue(row.price) : null })) }));
+}
+
+/** Prefix formulas even when a spreadsheet would first strip whitespace or control characters. */
+export function csvCell(value) {
+  let text = value === null || value === undefined ? '' : String(value);
+  if (/^[\s\u0000-\u001f]*[=+\-@]/u.test(text) || /^[\t\r\n]/u.test(text)) text = `'${text}`;
+  return `"${text.replaceAll('"', '""')}"`;
+}
+
+export function rowsToCsv(rows, columns) {
+  const list = Array.isArray(rows) ? rows : [];
+  const cols = Array.isArray(columns) ? columns : [];
+  return [cols.map((column) => csvCell(column.label)).join(','), ...list.map((row) => cols.map((column) => csvCell(typeof column.value === 'function' ? column.value(row) : row?.[column.key])).join(','))].join('\r\n');
+}
+
+export function presenceLabel(presence) {
+  return ({ observed: '已观察', not_found_in_sample: '仅本次样本未发现', imported: '用户导入' }[presence]) || '暂不可用';
+}
+
+export function metricText(value, suffix = '') { const label = numberLabel(value, 0); return label === '暂不可用' ? label : `${label}${suffix}`; }

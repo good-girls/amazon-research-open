@@ -1,6 +1,6 @@
 {
   "name": "amazon-research-open",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Key-free Amazon research MCP, CLI and authenticated WebUI with cross-platform deployment",
   "type": "module",
   "private": true,

@@ -1,5 +1,34 @@
 # 验证记录
 
+## 0.3.0 本地验收（2026-11-29 UTC）
+
+环境：Node.js v24.22.3、Debian 12 / ARM64 / Linux。版本文件、包元数据和锁文件统一为 0.3.0。本节记录当前工作树的验收；下方 0.2.0 在线观察保留为历史记录，不代表本轮重新访问 Amazon。
+
+已执行：
+
+```bash
+npm test
+npm run check
+node --check src/importer.js
+node --check src/monitors.js
+node --check src/rank-evidence.js
+node --check web/asin.js
+node --check scripts/build-windows.mjs
+git diff --check
+```
+
+结果：**182 项测试全部通过，0 失败、0 跳过**；上述语法和差异空白检查通过。新增回归覆盖：ASIN 时间窗口与超过 500 行的完整关键词汇总、Unicode 字符长度、独立指标来源上传去重、无日期重复导入、监测保存与列表刷新竞态，以及非法日历日期（例如 2 月 30 日）被拒绝而非自动改日。
+
+真实 Chromium 验收：Playwright 1.58.2 / Chromium 145.0.7632.0，独立 localhost 随机端口、独立数据库、离线模式、明确标注的合成数据；**16/16 检查通过**。包括登录、ASIN 导航、商品与关键词导入、独立指标来源、30/90/all 周期、关键词筛选与趋势、CSV 实际下载、默认关闭的监测创建/编辑/删除及离线采集拒绝。30/90/all 返回商品快照 2/3/4、排名观察 3/4/5，与合成时间点相符；390px 导入页、ASIN 页和关键词图页面的 clientWidth/scrollWidth 均为 390/390。最终运行页面 JavaScript 错误为 0，外部请求为 0；浏览器和测试服务已关闭。
+
+浏览器机器记录与截图索引位于本地 `.artifacts/asin03-browser/summary.json` 和 `.artifacts/asin03-browser/report.md`。截图已生成；当前执行模型不支持图片输入，因此未声明人工像素目视验收。早期测试器的 `serviceWorkers:block` 注入与沙箱 iframe 冲突，移除该测试选项后完整重跑通过，原始记录保留在测试产物目录。
+
+发行校验使用 `npm run build:release` 和 `node scripts/build-windows.mjs --host-smoke`；实际安装/打包运行结果另存于本地 `.artifacts/releases/linux-install-validation.json`、`.artifacts/windows-build/release.json` 与 `.artifacts/windows-build/smoke-results.json`。构建成功不等于 Windows 主机运行通过：本机无 Windows/Wine 和 Docker，不能据此宣称 Windows 或多发行版容器已实机验收。本轮未访问真实 Amazon，也未据合成数据宣称实时排名、市场覆盖、搜索量或销量预测能力。
+
+实际发行冒烟结果：Linux `.run` 的 **9 项检查通过**，包括载荷校验、普通用户离线安装、认证/CSRF、合成报告、ASIN 导入与指标、默认关闭的监测，以及真实卸载后保留配置和报告。Windows 候选产物通过 AMD64 控制台 PE、SEA 资源和哈希校验；其同包 Linux ARM64 SEA 的 **17 项检查通过**，包括并发首次解包、嵌入文件校验、认证、ASIN 数据流及持久目录保留。最终 EXE 为未签名程序，元数据中的 `windowsRuntimeTested` 仍为 `false`。
+
+## 0.2.0 历史验证
+
 版本：0.2.0。验证环境：Node.js v24.22.3，npm 11.19.1，Debian 12 / ARM64 / Linux。核心在线观察发生在 2026-11-28 UTC，WebUI 与部署验证发生在 2026-11-29 UTC（均为北京时间 2026-11-29）。不使用 Sorftime 或其他数据商 API Key。
 
 ## 自动化验证
