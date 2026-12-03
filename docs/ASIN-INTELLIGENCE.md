@@ -1,6 +1,6 @@
 # ASIN 工作台与 API 参考（0.3）
 
-本页说明本地 0.3 分支中的 ASIN 分析页、关键词/Listing 证据、导入格式和 Web API。它描述当前仓库实现，不表示已有公开 Release，也不替代每次构建的验证记录。简明操作入口见 [README](../README.md)；部署及监测运行边界见 [DEPLOYMENT](DEPLOYMENT.md)。
+本页说明 0.3.0 的 ASIN 分析页、关键词/Listing 证据、导入格式和 Web API。已发布版本与安装包见 [v0.3.0 正式发行页](https://github.com/good-girls/amazon-research-open/releases/tag/v0.3.0)；平台检查范围见 [验证记录](VALIDATION.md)。简明操作入口见 [README](../README.md)；部署及监测运行边界见 [部署说明](DEPLOYMENT.md)。
 
 ## 1. 工作台操作
 

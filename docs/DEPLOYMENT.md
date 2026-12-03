@@ -4,9 +4,20 @@
 
 应用最低要求仍是 **Node.js 22.13+**（需要可用的 `node:sqlite`）。安装器优先复用可运行的现有 Node.js 和配套 npm；没有合适运行时时，在 glibc Linux 上下载固定版本 **Node.js 24.22.3**，校验官方 `SHASUMS256.txt` 和安装器内固定的 SHA256。不会执行远程 shell 脚本，不会 `git pull`，不修改项目的 `package.json` 或锁文件。
 
-## 1. 从已解压的完整发行包一条命令安装
+## 1. 从正式发行包安装
 
-先把实际取得的完整源码发行包解压，进入包含 `package-lock.json`、`src/`、`web/` 和 `scripts/` 的目录。当前文档不提供尚未发布的下载地址：只有项目维护方给出真实发行 URL 后，才使用 `curl -fL -o 包名.tar.gz '真实URL'` 或 `wget -O 包名.tar.gz '真实URL'` 下载。不要把占位地址直接执行，也不要使用未知地址的 `curl | bash`。
+从 [v0.3.0 正式发行页](https://github.com/good-girls/amazon-research-open/releases/tag/v0.3.0) 下载 [Linux 自解压安装包](https://github.com/good-girls/amazon-research-open/releases/download/v0.3.0/amazon-research-open-0.3.0-linux.run)，与同一发行提供的 [SHA-256 清单](https://github.com/good-girls/amazon-research-open/releases/download/v0.3.0/ASIN03-SHA256SUMS.txt) 核对后执行：
+
+```sh
+# 普通用户安装，按终端提示保存首次口令
+sh amazon-research-open-0.3.0-linux.run --no-service
+"${XDG_DATA_HOME:-$HOME/.local/share}/amazon-research-open/bin/amazon-research-open"
+
+# 或：在支持的系统上安装系统服务
+sudo sh amazon-research-open-0.3.0-linux.run --system
+```
+
+自解压包包含锁定的生产 JS 依赖；Node.js 运行时要求及各发行版限制见下文。也可下载 [完整源码包](https://github.com/good-girls/amazon-research-open/releases/download/v0.3.0/amazon-research-open-0.3.0-source.tar.gz)，校验后解压，进入包含 `package-lock.json`、`src/`、`web/` 和 `scripts/` 的目录。以下命令从该源码目录执行；普通源码包通常需要联网安装依赖。
 
 普通用户（不需要 sudo，不安装系统服务）：
 

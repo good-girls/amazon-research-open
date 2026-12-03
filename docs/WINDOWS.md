@@ -1,6 +1,6 @@
 # Windows x64 单文件版本
 
-本页文件名如 `amazon-research-open-0.3.0-windows-x64.exe` 均为本地 0.3.0 分支构建示例，不表示已公开 Release 或已在 Windows 实测。构建方式使用官方 Node.js Single Executable Application（SEA），内嵌 Node.js v24.22.3、应用源码、锁定的生产依赖及 WebUI 静态资源。Windows 端不需要另行安装 Node.js、npm、Python 或数据库。
+从 [v0.3.0 正式发行页](https://github.com/good-girls/amazon-research-open/releases/tag/v0.3.0) 下载 [Windows x64 单文件程序](https://github.com/good-girls/amazon-research-open/releases/download/v0.3.0/amazon-research-open-0.3.0-windows-x64.exe)。构建方式使用官方 Node.js Single Executable Application（SEA），内嵌 Node.js v24.22.3、应用源码、锁定的生产依赖及 WebUI 静态资源。Windows 端不需要另行安装 Node.js、npm、Python 或数据库。此发行已完成 PE、SEA 资源及哈希校验；Windows 主机动态运行仍待实机验收，详见 [验证记录](VALIDATION.md)。
 
 这是保留控制台窗口的 x64 程序，面向官方 Node.js 24 支持的 64 位 Windows（例如 Windows 10 / 11）。程序不提权、不注册系统服务、不修改注册表，也不自动配置防火墙。
 
@@ -69,7 +69,7 @@ $env:AMAZON_RESEARCH_HOME = 'D:\AmazonResearchOpen'
 
 ## 核对发布文件
 
-构建成功后应在输出目录取得 `SHA256SUMS.txt` 和 `release.json`。在 PowerShell 中计算 EXE 的 SHA-256，与同次构建清单比较：
+从正式发行页下载的 EXE 使用同一发行中的 [ASIN03-SHA256SUMS.txt](https://github.com/good-girls/amazon-research-open/releases/download/v0.3.0/ASIN03-SHA256SUMS.txt) 核对，验证范围见 [release-validation.json](https://github.com/good-girls/amazon-research-open/releases/download/v0.3.0/release-validation.json)。自行从源码构建时，输出目录中的 `SHA256SUMS.txt` 和 `release.json` 对应那一次构建，不要与其他构建混用。在 PowerShell 中计算 EXE 的 SHA-256：
 
 ```powershell
 Get-FileHash .\amazon-research-open-0.3.0-windows-x64.exe -Algorithm SHA256
@@ -122,6 +122,6 @@ node scripts/build-windows.mjs --host-smoke
 
 ## 验证范围与限制
 
-若在 Debian 12 / Linux ARM64、Node.js v24.22.3 环境构建，可用真实 Linux SEA 验证相同引导器和内嵌应用的解包、ESM 加载、认证初始化与服务启动；Windows PE 结构、资源内容和哈希可在该主机静态验证。这些是待执行的验证方式，不是对当前 0.3.0 构建已通过验证的声明。
+0.3.0 已在 Debian 12 / Linux ARM64、Node.js v24.22.3 环境完成构建；同包 Linux SEA 的 17 项运行检查通过，覆盖解包、认证、ASIN 数据流和持久目录；Windows PE 结构、SEA 资源内容和最终 EXE 哈希校验通过。详细结果见 [验证记录](VALIDATION.md) 及同一发行中的 [release-validation.json](https://github.com/good-girls/amazon-research-open/releases/download/v0.3.0/release-validation.json)。
 
 Windows 首次启动、PowerShell 打开浏览器、SmartScreen、杀毒软件及防火墙交互应在目标机器验收；本页不据此声称当前分支已完成 Windows 动态测试。Linux SEA 的运行结果不能替代 Windows 动态测试。
